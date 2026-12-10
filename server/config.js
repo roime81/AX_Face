@@ -36,6 +36,7 @@ export function readConfig(env=process.env){
  if(env.AX_FACE_WRITE&&!['0','1'].includes(env.AX_FACE_WRITE))errors.push('AX_FACE_WRITE: expected 0 or 1');
  if(env.AX_FACE_DB_MODE&&!['compose','external'].includes(env.AX_FACE_DB_MODE))errors.push('AX_FACE_DB_MODE: expected compose or external');
  if(errors.length)throw Error('AX Face configuration required:\n- '+errors.join('\n- ')+'\nRun bash install.sh (first setup) or bash configure.sh, then bash start.sh.');
- const bootstrapAllowed=['127.0.0.1','::1','localhost'].includes(host)&&(!origin.startsWith('https://')||!!forwarded)||env.AX_FACE_ALLOW_BOOTSTRAP==='1';
+ const localOrigin=['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname);
+ const bootstrapAllowed=env.AX_FACE_ALLOW_BOOTSTRAP==='1'||(['127.0.0.1','::1','localhost'].includes(host)&&(localOrigin||origin===forwarded));
  return {username,password,spaces,host,port,origin,forwarded,ignoredOrigin,bootstrapAllowed,writable:env.AX_FACE_WRITE==='1',databaseUrl:env.DATABASE_URL,dbMode:env.AX_FACE_DB_MODE||'external'};
 }

@@ -41,3 +41,10 @@ test('current Codespaces origin overrides stale localhost and previous Codespace
  }
  const explicit=readConfig({...cs,AX_FACE_ORIGIN:'https://private.example',AX_FACE_ORIGIN_MODE:'explicit'});assert.equal(explicit.origin,'https://private.example');
 });
+
+test('admin bootstrap is limited to loopback or current private Codespace setup unless explicitly opted in',()=>{
+ const {AX_FACE_USER,AX_FACE_PASSWORD,...rest}=base;
+ const local=readConfig(rest);assert.equal(local.username,'admin');assert.equal(local.password,'admin');assert.equal(local.bootstrapAllowed,true);
+ assert.equal(readConfig({...rest,AX_FACE_ORIGIN:'https://private.example',AX_FACE_HOST:'0.0.0.0'}).bootstrapAllowed,false);
+ assert.equal(readConfig({...rest,AX_FACE_ORIGIN:'http://other.example'}).bootstrapAllowed,false);
+});
