@@ -17,14 +17,21 @@ test('mobile navigation and persistent audit view',async({page})=>{
  await expect(page.getByRole('heading',{name:'Activity',exact:true})).toBeVisible();
  await expect(page.getByText('No recorded operations.',{exact:true})).toBeVisible();
 });
-test('API requires auth and scopes; unavailable runtime returns 503',async({request,playwright})=>{
- const unauth=await playwright.request.newContext({baseURL:'http://127.0.0.1:8080'});
- expect((await unauth.get('/api/ax/configuration')).status()).toBe(401);await unauth.dispose();
+test('API requires auth and scopes; unavailable runtime returns 503',async({request})=>{
+ // Node fetch does not inherit Playwright's configured HTTP credentials.
+ const endpoint='http://127.0.0.1:8080/api/ax/configuration';
+ const unauth=await fetch(endpoint,{redirect:'manual'});
+ expect(unauth.status).toBe(401);
+ expect(unauth.headers.get('www-authenticate')).toContain('Basic');
+ const invalid=await fetch(endpoint,{headers:{Authorization:'Basic '+Buffer.from('invalid:invalid').toString('base64')}});
+ expect(invalid.status).toBe(401);
  const c=await request.get('/api/ax/configuration');expect(c.ok()).toBeTruthy();
  const space=(await c.json()).atespace;
  expect((await request.get('/api/ax/inventory?atespace='+space)).status()).toBe(503);
  expect((await request.get('/api/ax/inventory?atespace=not-authorized')).status()).toBe(403);
  expect((await request.post('/api/ax/tasks/resume/anything?atespace='+space)).status()).toBe(403);
+ const readOnly=await request.post('/api/ax/tasks/resume/anything?atespace='+space,{headers:{Origin:'http://127.0.0.1:8080','X-AX-Face':'local'}});
+ expect(readOnly.status()).toBe(403);expect((await readOnly.json()).error).toBe('Live mutation disabled');
  expect((await request.get('/')).headers()['content-security-policy']).toContain("frame-ancestors 'none'");
 });
 
