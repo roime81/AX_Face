@@ -2,24 +2,25 @@
  import {onMount} from 'svelte';
  import {Boxes,ArrowRight,LockKeyhole,ShieldCheck,Eye,EyeOff,Server,Database,LogIn,RefreshCw} from 'lucide-svelte';
  import App from './App.svelte';
+ import {apiFetch,originError} from './api.js';
  let state='checking',username='',password='',showPassword=false,busy=false,error='',actor='',expectedOrigin='';
  let generation=0;
  async function check(){
   const id=++generation;state='checking';error='';
   try{
-   const r=await fetch('/api/auth/session',{cache:'no-store',credentials:'same-origin'});
+   const r=await apiFetch('/api/auth/session',{cache:'no-store',credentials:'same-origin'});
    if(id!==generation)return;
    if(r.status===401){state='login';return}
-   if(!r.ok)throw Error('Unable to check your session. Check the server connection.');
+   if(!r.ok){if(r.status===403)throw Error(originError(await r.json()));throw Error('Unable to check your session. Check the server connection.')}
    actor=(await r.json()).actor;state='authenticated';
   }catch(e){if(id===generation){state='error';error=e.message}}
  }
  async function signIn(){
   if(busy||!username||!password)return;busy=true;error='';expectedOrigin='';
   try{
-   const r=await fetch('/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-AX-Face':'local'},body:JSON.stringify({username,password})});
+   const r=await apiFetch('/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-AX-Face':'local'},body:JSON.stringify({username,password})});
    let j;try{j=await r.json()}catch{throw Error('Unable to reach AX Face. Check the browser URL.')}
-   if(!r.ok){if(r.status===403&&typeof j.expectedOrigin==='string'){try{const u=new URL(j.expectedOrigin);if(['http:','https:'].includes(u.protocol)&&u.origin===j.expectedOrigin&&u.origin!==window.location.origin)expectedOrigin=u.origin}catch{}password='';showPassword=false}throw Error(j.error||'Sign-in failed')}
+   if(!r.ok){if(r.status===403&&typeof j.expectedOrigin==='string'){try{const u=new URL(j.expectedOrigin);if(['http:','https:'].includes(u.protocol)&&u.origin===j.expectedOrigin&&u.origin!==window.location.origin)expectedOrigin=u.origin}catch{}password='';showPassword=false}throw Error(r.status===403?originError(j):(j.error||'Sign-in failed'))}
    password='';actor=j.actor;state='authenticated';
   }catch(e){error=e.message}finally{busy=false}
  }
@@ -27,8 +28,8 @@
  async function signOut(){
   if(busy)return;busy=true;error='';
   try{
-   const r=await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-AX-Face':'local'}});
-   if(!r.ok)throw Error('Sign-out failed. Please retry.');
+   const r=await apiFetch('/api/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-AX-Face':'local'}});
+   if(!r.ok){if(r.status===403)throw Error(originError(await r.json()));throw Error('Sign-out failed. Please retry.')}
    generation++;actor='';password='';username='';state='login';document.documentElement.dataset.theme='light';
   }catch(e){error=e.message}finally{busy=false}
  }

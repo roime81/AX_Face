@@ -38,12 +38,25 @@ export function createAuth({db,username,password,origin}){
   async logout(req){const token=readToken(req.headers.cookie,secure);if(token)await db.revokeSession(hash(token));return sessionCookie('',secure,0)}
  };
 }
-export function apiRequestAllowed(req,origin){
- if(req.headers['sec-fetch-site']==='cross-site')return false;
- if(req.headers.origin&&req.headers.origin!==origin)return false;
- if(req.method==='POST')return req.headers.origin===origin&&req.headers['x-ax-face']==='local';
- return true;
+export function apiRequestRejection(req,origin){
+ const h=req.headers,site=h['sec-fetch-site'],received=h.origin;
+ // Fetch Metadata is browser-controlled; do not allow cross-site or sibling-site API fetches.
+ if(site==='cross-site'||site==='same-site')return 'cross-site';
+ if(received&&received!=='null'&&received!==origin)return 'origin-mismatch';
+ if(h['x-ax-face-origin']&&h['x-ax-face-origin']!==origin)return 'client-origin-mismatch';
+ if(req.method==='POST'){
+  if(h['x-ax-face']!=='local')return 'missing-request-header';
+  if(received===origin)return null;
+  // Privacy policies/proxies may omit Origin or serialize it as null. Only accept
+  // a browser-confirmed same-origin request with the exact configured page origin
+  // in a non-safelisted header. No CORS preflights or cross-origin credentials.
+  if((!received||received==='null')&&site==='same-origin'&&h['x-ax-face-origin']===origin)return null;
+  return 'missing-origin';
+ }
+ if(received==='null'&&!(site==='same-origin'&&h['x-ax-face-origin']===origin))return 'missing-origin';
+ return null;
 }
+export function apiRequestAllowed(req,origin){return apiRequestRejection(req,origin)===null}
 export async function loginBody(req){
  if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))return null;
  if(Number(req.headers['content-length']||0)>8192)return null;

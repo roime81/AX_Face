@@ -26,3 +26,17 @@ test('derived Codespaces origin still rejects unrelated and sibling origins',asy
  assert.equal(apiRequestAllowed(req('http://localhost:8080'),c.origin),false);
  assert.match(sessionCookie('a'.repeat(64),c.origin.startsWith('https://')),/; Secure/);
 });
+
+test('null or missing Origin requires same-origin metadata and exact client origin',()=>{
+ const origin='https://workspace-8080.app.github.dev';
+ const headers={'x-ax-face':'local','x-ax-face-origin':origin,'sec-fetch-site':'same-origin'};
+ const check=h=>apiRequestAllowed({method:'POST',headers:h},origin);
+ assert.equal(check({...headers,origin:'null'}),true);
+ assert.equal(check(headers),true);
+ assert.equal(check({...headers,origin:'null','sec-fetch-site':'cross-site'}),false);
+ assert.equal(check({...headers,origin:'null','sec-fetch-site':'same-site'}),false);
+ assert.equal(check({...headers,origin:'null','sec-fetch-site':undefined}),false);
+ assert.equal(check({...headers,origin:'null','x-ax-face-origin':undefined}),false);
+ assert.equal(check({...headers,origin:'null','x-ax-face-origin':'https://attacker.example'}),false);
+ assert.equal(check({...headers,origin:'https://attacker.example'}),false);
+});

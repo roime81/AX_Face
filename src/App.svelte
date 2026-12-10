@@ -5,6 +5,7 @@
  export let sessionError='';
  import {Activity,Box,Boxes,ChevronDown,ChevronRight, CircleHelp,Command, Cpu, FolderGit2, Globe2, LayoutDashboard, ListTodo, Menu, Network, Plus, RefreshCw, Search, Settings, Terminal, X, Play, Pause, Download, ArrowUpRight, ShieldCheck, PanelRightClose, Sun, Moon, ArrowRight, CheckCircle2, Clock3, LockKeyhole, Radio, Command as CommandIcon,LogOut} from 'lucide-svelte';
  import {makeManifest} from './manifest.js';
+ import {apiFetch,originError} from './api.js';
  const navigation=[{name:'Overview',icon:LayoutDashboard},{name:'Tasks',icon:ListTodo},{name:'Workspaces',icon:FolderGit2},{name:'Models',icon:Cpu},{name:'Gateways',icon:Globe2},{name:'Topology',icon:Network},{name:'Activity',icon:Activity},{name:'Settings',icon:Settings}];
  let page='Overview', mode='loading', space='', requestedSpace='', data={tasks:[],workspaces:[],models:[],gateways:[]}, query='', filter='All', busy=false,error='',selected=null,details='',inspecting=false, mobile=false, create=false, taskName='',goal='',workspace='',events=[],manifest='',requestId=0,detailId=0, theme='light', lastSync=null, writable=false, confirmAction=null, taskImage='', taskCommand='', actor='', spaces=[], drafts=[], draftName='', draftMessage='', auditError='', configLoaded=false;
  const resourcePages=['Tasks','Workspaces','Models','Gateways'];
@@ -16,7 +17,7 @@
  $: running=data.tasks.filter(x=>x.state==='Running').length;
  $: suspended=data.tasks.filter(x=>x.state==='Suspended').length;
  $: manifest=makeManifest(taskName,goal,workspace,space,taskImage,taskCommand);
- async function api(path,method='GET',body){const r=await fetch('/api/ax/'+path,{method,headers:{'X-AX-Face':'local',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});if(r.status===401){window.dispatchEvent(new Event('ax-face-session-ended'));throw Error('Sign in required')}let j;try{j=await r.json()}catch{throw Error('Request failed ('+r.status+')')}if(!r.ok)throw Error(j.error||'Request failed');return j}
+ async function api(path,method='GET',body){const r=await apiFetch('/api/ax/'+path,{method,headers:{'X-AX-Face':'local',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});if(r.status===401){window.dispatchEvent(new Event('ax-face-session-ended'));throw Error('Sign in required')}let j;try{j=await r.json()}catch{throw Error('Request failed ('+r.status+')')}if(!r.ok)throw Error(r.status===403&&j.reason?originError(j):(j.error||'Request failed'));return j}
  const scope=()=>'?atespace='+encodeURIComponent(space);
  const empty=()=>({tasks:[],workspaces:[],models:[],gateways:[]});
  async function loadAudit(){if(!space)return;const current=space;try{const r=await api('audit'+scope());if(current===space){events=r.items;auditError=''}}catch(e){if(current===space){events=[];auditError=e.message}}}

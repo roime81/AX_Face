@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
-import {createAuth,apiRequestAllowed,loginBody} from './auth.js';
+import {createAuth,apiRequestRejection,loginBody} from './auth.js';
 import {createBridge} from './bridge.js';
 import {loadEnvironment,readConfig} from './config.js';
 import {createStore} from './db.js';
@@ -16,7 +16,7 @@ try{await db.migrate()}catch{console.error('PostgreSQL initialization failed. Ru
 const bridge=createBridge({db,actor:username,spaces,writable:config.writable});
 const auth=createAuth({db,username,password,origin});
 const mime={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2'};
-const security={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'Cache-Control':'no-store'};
+const security={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'Cache-Control':'no-store'};
 function send(res,code,body,type='text/plain; charset=utf-8'){res.writeHead(code,{'Content-Type':type});res.end(body)}
 function uhoh(res,req){return req.url.startsWith('/api/')?json(res,503,{error:'Service unavailable. Check PostgreSQL and try again.'}):send(res,503,'Service unavailable')}
 function json(res,code,value){return send(res,code,JSON.stringify(value),'application/json; charset=utf-8')}
@@ -29,7 +29,12 @@ const server=http.createServer(async(req,res)=>{
  // All private data and mutations remain behind a database-backed session.
  if(u.pathname.startsWith('/api/')||u.pathname==='/readyz'){
   if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Method not allowed'});
-  if(!apiRequestAllowed(req,origin))return json(res,403,{error:'Request origin rejected. Open the configured AX Face browser URL.',expectedOrigin:origin});
+  const rejected=apiRequestRejection(req,origin);
+  if(rejected){
+   // Never log credentials, request bodies or cookies. Only rejection category.
+   if(u.pathname==='/api/auth/login')console.warn('AX Face login rejected: '+rejected+'; expected origin: '+origin);
+   return json(res,403,{error:'Request origin rejected. Open the configured AX Face browser URL.',expectedOrigin:origin,reason:rejected});
+  }
   if(u.pathname==='/api/auth/login'&&req.method==='POST'){
    const body=await loginBody(req);
    if(!body||typeof body.username!=='string'||typeof body.password!=='string')return json(res,400,{error:'Enter a valid username and password.'});
