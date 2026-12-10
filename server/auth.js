@@ -55,12 +55,38 @@ export function createAuth({db,origin}){
   async logout(req){const token=readToken(req.headers.cookie,secure);if(token)await db.revokeSession(hash(token));return sessionCookie('',secure,0)}
  };
 }
-export function apiRequestRejection(req,origin){
+// A separate host-only nonce proves that the browser could read a same-origin
+// response. It is not a login token and never grants access to a session.
+const challengeName='__Host-ax_face_origin';
+export function readOriginChallenge(header){
+ const entries=(header||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(challengeName+'='));
+ if(entries.length!==1)return null;
+ const token=entries[0].slice(challengeName.length+1);
+ return /^[a-f0-9]{64}$/.test(token)?token:null;
+}
+export function originChallengeEligible(req,origin){
+ const h=req.headers,site=h['sec-fetch-site'];
+ return origin.startsWith('https://')&&h['x-ax-face']==='local'&&h['x-ax-face-origin']===origin&&(site===undefined||site==='same-origin');
+}
+export function issueOriginChallenge(req){
+ const token=readOriginChallenge(req.headers.cookie)||randomBytes(32).toString('hex');
+ return {token,cookie:challengeName+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=3600'};
+}
+export function hasOriginChallenge(req,origin){
+ if(!originChallengeEligible(req,origin))return false;
+ const token=readOriginChallenge(req.headers.cookie),proof=req.headers['x-ax-face-origin-proof'];
+ return !!token&&typeof proof==='string'&&/^[a-f0-9]{64}$/.test(proof)&&credentialsMatch(proof,token);
+}
+export function apiRequestRejection(req,origin,{codespacesProxy=false}={}){
  const h=req.headers,site=h['sec-fetch-site'],received=h.origin;
  // Fetch Metadata is browser-controlled; do not allow cross-site or sibling-site API fetches.
  if(site==='cross-site'||site==='same-site')return 'cross-site';
- if(received&&received!=='null'&&received!==origin)return 'origin-mismatch';
  if(h['x-ax-face-origin']&&h['x-ax-face-origin']!==origin)return 'client-origin-mismatch';
+ // The trusted Codespaces reverse proxy may rewrite the standard Origin.
+ // Only the current configured Codespace, exact client-origin header, and
+ // matching host-only nonce permit this exception. No CORS is enabled.
+ if(codespacesProxy&&hasOriginChallenge(req,origin))return null;
+ if(received&&received!=='null'&&received!==origin)return 'origin-mismatch';
  if(req.method==='POST'){
   if(h['x-ax-face']!=='local')return 'missing-request-header';
   if(received===origin)return null;

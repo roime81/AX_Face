@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
-import {createAuth,apiRequestRejection,loginBody} from './auth.js';
+import {createAuth,apiRequestRejection,loginBody,originChallengeEligible,issueOriginChallenge} from './auth.js';
 import {createBridge} from './bridge.js';
 import {loadEnvironment,readConfig} from './config.js';
 import {createStore} from './db.js';
@@ -20,6 +20,7 @@ if(account.must_change&&!config.bootstrapAllowed){console.error('Complete the in
 if(account.must_change)console.warn('Initial administrator must change credentials before accessing AX resources. Keep this port private.');
 const bridge=createBridge({db,actor:account.actor,spaces,writable:config.writable});
 const auth=createAuth({db,origin});
+const codespacesProxy=!!config.forwarded&&config.forwarded===origin;
 const mime={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2'};
 const security={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'Cache-Control':'no-store'};
 function send(res,code,body,type='text/plain; charset=utf-8'){res.writeHead(code,{'Content-Type':type});res.end(body)}
@@ -34,11 +35,20 @@ const server=http.createServer(async(req,res)=>{
  // All private data and mutations remain behind a database-backed session.
  if(u.pathname.startsWith('/api/')||u.pathname==='/readyz'){
   if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Method not allowed'});
-  const rejected=apiRequestRejection(req,origin);
+  if(u.pathname==='/api/auth/origin-challenge'&&req.method==='GET'){
+   if(!codespacesProxy||!originChallengeEligible(req,origin))return json(res,403,{error:'Origin challenge not allowed'});
+   const proof=issueOriginChallenge(req);
+   res.setHeader('Set-Cookie',proof.cookie);
+   return json(res,200,{token:proof.token});
+  }
+  const rejected=apiRequestRejection(req,origin,{codespacesProxy});
   if(rejected){
-   // Never log credentials, request bodies or cookies. Only rejection category.
-   if(u.pathname==='/api/auth/login')console.warn('AX Face login rejected: '+rejected+'; expected origin: '+origin);
-   return json(res,403,{error:'Request origin rejected. Open the configured AX Face browser URL.',expectedOrigin:origin,reason:rejected});
+   // Report only sanitized Origin metadata; never log cookies, credentials or proofs.
+   const raw=req.headers.origin;let receivedOrigin=raw==='null'?'null':'(missing)';
+   if(raw&&raw!=='null'){try{const parsed=new URL(raw);receivedOrigin=['http:','https:'].includes(parsed.protocol)?parsed.origin:'(invalid)'}catch{receivedOrigin='(invalid)'}}
+   const proxyChallenge=codespacesProxy&&['origin-mismatch','missing-origin'].includes(rejected)&&originChallengeEligible(req,origin);
+   if(u.pathname==='/api/auth/login')console.warn('AX Face login rejected: '+rejected+'; received: '+receivedOrigin+'; expected: '+origin+'; proxy challenge: '+proxyChallenge);
+   return json(res,403,{error:'Request origin rejected. Open the configured AX Face browser URL.',expectedOrigin:origin,receivedOrigin,reason:rejected,proxyChallenge});
   }
   if(u.pathname==='/api/auth/login'&&req.method==='POST'){
    const body=await loginBody(req);

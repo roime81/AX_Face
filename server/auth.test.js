@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {apiRequestAllowed,credentialsMatch,sessionCookie,readToken} from './auth.js';
+import {apiRequestAllowed,credentialsMatch,sessionCookie,readToken,apiRequestRejection,issueOriginChallenge,originChallengeEligible} from './auth.js';
 test('credential comparison and secure cookie attributes',()=>{
  assert.equal(credentialsMatch('a','a'),true);assert.equal(credentialsMatch('a','b'),false);
  const token='a'.repeat(64);
@@ -39,4 +39,27 @@ test('null or missing Origin requires same-origin metadata and exact client orig
  assert.equal(check({...headers,origin:'null','x-ax-face-origin':undefined}),false);
  assert.equal(check({...headers,origin:'null','x-ax-face-origin':'https://attacker.example'}),false);
  assert.equal(check({...headers,origin:'https://attacker.example'}),false);
+});
+
+test('Codespaces proxy rewrite requires exact client origin and matching host-only challenge',()=>{
+ const origin='https://workspace-8080.app.github.dev';
+ const headers={origin:'http://127.0.0.1:8080','x-ax-face':'local','x-ax-face-origin':origin,'sec-fetch-site':'same-origin'};
+ const req=h=>({method:'POST',headers:h});
+ const check=h=>apiRequestRejection(req(h),origin,{codespacesProxy:true});
+ assert.equal(check(headers),'origin-mismatch');
+ assert.equal(originChallengeEligible(req(headers),origin),true);
+ const proof=issueOriginChallenge(req(headers));
+ assert.match(proof.cookie,/^__Host-ax_face_origin=/);
+ assert.match(proof.cookie,/HttpOnly; Secure; SameSite=Strict/);
+ const accepted={...headers,cookie:proof.cookie,'x-ax-face-origin-proof':proof.token};
+ assert.equal(check(accepted),null);
+ assert.equal(check({...accepted,'sec-fetch-site':undefined}),null);
+ assert.equal(check({...accepted,'sec-fetch-site':'cross-site'}),'cross-site');
+ assert.equal(check({...accepted,'sec-fetch-site':'same-site'}),'cross-site');
+ assert.equal(check({...accepted,'x-ax-face-origin':'https://other.example'}),'client-origin-mismatch');
+ assert.equal(check({...accepted,'x-ax-face-origin-proof':'0'.repeat(64)}),'origin-mismatch');
+ assert.equal(check({...accepted,cookie:undefined}),'origin-mismatch');
+ assert.equal(check({...accepted,'x-ax-face':undefined}),'origin-mismatch');
+ assert.equal(apiRequestRejection(req(accepted),origin),'origin-mismatch');
+ assert.equal(originChallengeEligible(req({...headers,'sec-fetch-site':'cross-site'}),origin),false);
 });
