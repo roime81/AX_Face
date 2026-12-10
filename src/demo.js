@@ -1,6 +1,0 @@
-export const seed={
-tasks:[{name:'research-synthesis',atespace:'default',state:'Running',actor:'research-synthesis',age:'12m',goal:'Synthesize scientific papers and identify research gaps.'},{name:'code-review',atespace:'default',state:'Running',actor:'code-review',age:'8m',goal:'Review repository changes and report findings.'},{name:'data-quality',atespace:'default',state:'Suspended',actor:'data-quality',age:'34m',goal:'Evaluate source data quality.'},{name:'document-index',atespace:'default',state:'Succeeded',actor:'document-index',age:'1h',goal:'Index workspace documents.'}],
-workspaces:[{name:'research-lab',atespace:'default',phase:'Ready',repos:'2',mcp:'1'},{name:'engineering',atespace:'default',phase:'Ready',repos:'1',mcp:'2'}],
-models:[{name:'gemini-primary',atespace:'default',provider:'google',model:'Gemini (example)'},{name:'claude-review',atespace:'default',provider:'anthropic',model:'Claude (example)'}],
-gateways:[{name:'research-egress',atespace:'default',rules:'3'},{name:'github-egress',atespace:'default',rules:'1'}]};
-export function makeManifest(name,goal,workspace,space,image,command){return JSON.stringify({apiVersion:'ax.io/v1alpha1',kind:'Task',metadata:{name,atespace:space},spec:{profile:{image},commands:[command],goal:{text:goal},workspace:{name:workspace}}},null,2)}

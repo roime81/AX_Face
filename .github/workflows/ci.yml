@@ -7,6 +7,23 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: ax_face_ci
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ephemeral-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ax_face_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ephemeral-ci-only@127.0.0.1:5432/ax_face_ci
+      AX_FACE_USER: ci-operator
+      AX_FACE_PASSWORD: ephemeral-ci-test-password-only
+      AX_FACE_ATESPACES: ci-space
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,3 +34,4 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: docker build -t ax-face:ci .

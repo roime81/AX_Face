@@ -1,19 +1,20 @@
 {
   "name": "ax-face",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "npm run build && npm start",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test",
+    "preview": "npm start",
+    "test": "node --test server/*.test.js",
     "start": "node server/http.js",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "svelte": "^5.0.0",
-    "lucide-svelte": "^0.468.0"
+    "lucide-svelte": "^0.468.0",
+    "pg": "^8.13.3"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.0",

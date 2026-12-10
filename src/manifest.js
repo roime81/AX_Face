@@ -1,0 +1,1 @@
+export function makeManifest(name,goal,workspace,space,image,command){return JSON.stringify({apiVersion:'ax.io/v1alpha1',kind:'Task',metadata:{name,atespace:space},spec:{profile:{image},commands:[command],goal:{text:goal},workspace:{name:workspace}}},null,2)}
