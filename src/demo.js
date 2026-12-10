@@ -3,4 +3,4 @@ tasks:[{name:'research-synthesis',atespace:'default',state:'Running',actor:'rese
 workspaces:[{name:'research-lab',atespace:'default',phase:'Ready',repos:'2',mcp:'1'},{name:'engineering',atespace:'default',phase:'Ready',repos:'1',mcp:'2'}],
 models:[{name:'gemini-primary',atespace:'default',provider:'google',model:'Gemini (example)'},{name:'claude-review',atespace:'default',provider:'anthropic',model:'Claude (example)'}],
 gateways:[{name:'research-egress',atespace:'default',rules:'3'},{name:'github-egress',atespace:'default',rules:'1'}]};
-export function makeManifest(name,goal,workspace,space){return JSON.stringify({apiVersion:'ax.io/v1alpha1',kind:'Task',metadata:{name,atespace:space},spec:{goal:{text:goal},workspace:{name:workspace}}},null,2)}
+export function makeManifest(name,goal,workspace,space,image,command){return JSON.stringify({apiVersion:'ax.io/v1alpha1',kind:'Task',metadata:{name,atespace:space},spec:{profile:{image},commands:[command],goal:{text:goal},workspace:{name:workspace}}},null,2)}

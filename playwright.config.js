@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'./e2e',use:{baseURL:'http://127.0.0.1:8080',browserName:'chromium'},webServer:{command:'npm run start',url:'http://127.0.0.1:8080/healthz',reuseExistingServer:false,env:{AX_FACE_LIVE:'0',AX_FACE_HOST:'127.0.0.1',AX_FACE_PASSWORD:'',AX_FACE_ORIGIN:'http://127.0.0.1:8080',PORT:'8080'}},reporter:'list'});

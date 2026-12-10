@@ -1,49 +1,70 @@
-# AX Face
+# AX Face 0.2 — Private agent control plane
 
-Independent local-first Svelte console for Google's [Agent Executor](https://github.com/google/ax). Not affiliated with Google.
+An independent, local-first Svelte 5 operator console for Google's [Agent Executor](https://github.com/google/ax). No fork required; not affiliated with Google.
 
 ## Quick start
 
-Requires Node.js 22+ and npm.
+Node.js 22+.
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. The default is clearly labelled demo mode. Demo data and session activity are ephemeral.
+Open http://127.0.0.1:5173. Demo data and browser activity are ephemeral. The dashboard includes inventory topology, task inspection, lifecycle confirmation, responsive navigation and a persistent light/dark theme.
 
-## Live AX mode
+## Private single-operator deployment
 
-Install and start AX according to its upstream quickstart, and confirm `ax get tasks` works in the intended cluster context. Then:
+Build and use the standalone HTTP server, not Vite:
 
 ```sh
-AX_FACE_LIVE=1 npm run dev
+npm run build
+npm start
 ```
 
-Windows users should run AX in its supported Linux environment (such as WSL2), not assume a native Windows binary. The bridge calls the installed CLI using fixed argument arrays. It uses the active AX context and selected atespace. No shell execution, cloud credentials, or arbitrary command input is exposed. AX_BINARY may be set locally to an alternate trusted executable.
+Default: loopback-only demo at http://127.0.0.1:8080. No live AX runtime is bundled. For live mode, first install AX according to upstream documentation and confirm `ax get tasks` in the intended cluster context.
 
-The UI polls the four resource inventories every 15 seconds in live mode, shows task/resource definitions and supports suspend/resume. The task builder exports a JSON manifest (JSON is valid YAML); apply it manually using `ax apply -f <file>`, then resume the task with the CLI or console. The referenced workspace must already exist and supply a valid execution profile. No live create/delete, terminal, streaming logs, or real dependency graph yet.
+```sh
+export AX_FACE_LIVE=1
+export AX_FACE_ORIGIN=http://127.0.0.1:8080
+export AX_FACE_ATESPACES=default
+# Set AX_FACE_PASSWORD to a unique random secret of at least 24 characters via a protected environment or secret store.
+npm start
+```
 
-## Architecture
+Live mode requires Basic authentication (default username operator), and is read-only unless AX_FACE_WRITE=1. Configure AX_FACE_USER if needed. Use HTTPS via a trusted reverse proxy or an authenticated SSH tunnel; never expose the plaintext HTTP listener directly to a network. For a network-bound listener explicitly set AX_FACE_HOST, a strong password and an HTTPS AX_FACE_ORIGIN; restrict network access to the TLS proxy. The CLI process runs with the service account's privileges; apply least privilege in AX/Kubernetes. Scope access via AX_FACE_ATESPACES; this is a single-operator allowlist, not multi-tenant RBAC. AX_BINARY may select a trusted executable. Do not put passwords in the repository. If reverse-proxied, strip untrusted forwarding headers and do not expose the backend port.
 
-Browser → Svelte 5 UI → local Vite middleware → AX CLI → AX gRPC control plane → Agent Substrate.
+The server provides CSP, anti-framing, no-store API responses, authenticated access, origin checks, fixed CLI arguments, bounded concurrency and a health endpoint. Lifecycle outcomes are emitted as JSON to stdout, which must be collected externally for retention. The browser Activity view is session-only. Raw resource definitions may contain sensitive configuration: only authorized operators should have access. Basic auth does not implement SSO, per-user roles, session revocation or rate limiting; deploy behind a proxy with those protections as appropriate.
 
-The inventory parser follows the tabular CLI output in upstream cmd/ax/main.go. AX is pre-stable; CLI output can change. Unexpected output fails explicitly. The bridge is for trusted local single-user development only: loopback binding and origin checks are not enterprise authentication. Do not expose the dev or preview server remotely or deploy it as-is to a shared network.
+## Container
+
+```sh
+docker build -t ax-face:0.2 .
+```
+
+The non-root image contains the standalone UI server and demo fixtures, NOT the AX CLI or AX runtime. To serve it beyond container loopback, configure the network-mode settings above and a TLS reverse proxy on a private network. Do not publish the backend HTTP port publicly. Native host deployment is the supported initial live path; a version-pinned AX-enabled image and Kubernetes deployment are future work.
+
+## Task builder
+
+Demo tasks are simulations. The JSON export is a draft based on upstream Task examples, including a runner image, executable, goal and workspace. Review against the installed AX version and add approved model/gateway/resource configuration as appropriate. No automatic live submission or arbitrary shell endpoint is exposed.
+
+## Verification
 
 ```sh
 npm test
 npm run build
-npm run preview
+npx playwright install chromium
+npm run test:e2e
 ```
 
-The preview command is a local preview, not a production web server. Live integration requires an actual AX deployment; demo fixtures do not establish runtime compatibility. The activity page is a browser-session log, not a durable audit trail. No sensitive data should be placed in task goals or manifest config.
+CI runs bridge unit tests, the production build and browser tests against the standalone server. Live integration requires a real AX deployment. Inventory uses the upstream CLI tabular format, which can change; errors are surfaced, not silently fabricated. Topology is a resource grouping, not a discovered dependency graph.
 
-## Roadmap
+## Remaining production gates
 
-- Actual gRPC typed resource client and paginated inventory
-- Workspace/model/gateway manifest builders and explicit task submission
-- Verified resource dependency graph, events and telemetry
-- Authentication, RBAC, tenant isolation and durable audit before shared deployment
+- Pin dependency lockfile and AX runtime compatibility; replace text parsing with typed gRPC.
+- Verify live execution on a supported Kubernetes/Agent Substrate deployment.
+- Enterprise OIDC/SSO, per-user authorization, tenant isolation, rate limiting and durable audit collection.
+- Signed images, vulnerability scanning, tested Helm/air-gap installers, backup and recovery.
+- Real workflow graph, observability and model provider integration.
 
-Upstream reference: https://github.com/google/ax/blob/main/cmd/ax/main.go and https://github.com/google/ax/blob/main/DESIGN.md.
+References: https://github.com/google/ax/blob/main/cmd/ax/main.go and https://github.com/google/ax/blob/main/examples/antigravity/task-agent.yaml.
