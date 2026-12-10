@@ -32,12 +32,12 @@
    generation++;actor='';password='';username='';state='login';document.documentElement.dataset.theme='light';
   }catch(e){error=e.message}finally{busy=false}
  }
+ $: if(state!=='authenticated'&&typeof document!=='undefined')document.title='AX Face | Sign in';
  onMount(()=>{check();window.addEventListener('ax-face-session-ended',expired);return()=>window.removeEventListener('ax-face-session-ended',expired)});
 </script>
 {#if state==='authenticated'}
  <App onSignOut={signOut} signingOut={busy} sessionError={error}/>
 {:else}
- <svelte:head><title>AX Face | Sign in</title></svelte:head>
  <div class="auth-shell">
   <section class="auth-art" aria-label="AX Face">
    <div class="auth-brand"><div class="auth-logo"><Boxes size={28}/></div><span>ax<strong>face.</strong></span></div>
