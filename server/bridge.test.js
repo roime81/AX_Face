@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseTable,commandFor,validName} from './bridge.js';
+test('task table and empty list',()=>{assert.deepEqual(parseTable('NAME   ATESPACE   STATE   ACTOR   AGE\nalpha   default   Running   alpha   1m','tasks'),[{name:'alpha',atespace:'default',state:'Running',actor:'alpha',age:'1m'}]);assert.deepEqual(parseTable('NAME   ATESPACE   STATE   ACTOR   AGE','tasks'),[])});
+test('workspace and model columns',()=>{assert.equal(parseTable('NAME   ATESPACE   PHASE   GIT-REPOS   MCP-SERVERS\nteam   default   Ready   1   2','workspaces')[0].mcp,'2');assert.equal(parseTable('NAME   ATESPACE   PROVIDER   MODEL\nmain   default   google   gemini','models')[0].provider,'google')});
+test('command allowlist',()=>{assert.deepEqual(commandFor('tasks','resume','agent-one','default'),['-a','default','resume','task','agent-one']);assert.throws(()=>commandFor('tasks','delete','agent-one','default'));assert.throws(()=>commandFor('tasks','inspect','--help','default'));assert.throws(()=>commandFor('tasks','list',null,'a;ls'));assert.equal(validName('a'),true);assert.equal(validName('a-'),false)});
+test('invalid table fails visibly',()=>assert.throws(()=>parseTable('error','tasks')));
