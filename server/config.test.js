@@ -33,3 +33,11 @@ test('external secret store is not copied into generated file; mismatched DB is 
  assert.equal(p.effective.AX_FACE_DB_MODE,'external');assert.equal(p.updates.DATABASE_URL,undefined);assert.equal(p.updates.AX_FACE_PASSWORD,undefined);
  assert.throws(()=>planSetup({...base,AX_FACE_DB_MODE:'compose'},{},{}),/does not match/);
 });
+
+test('current Codespaces origin overrides stale localhost and previous Codespace URLs',()=>{
+ const cs={...base,CODESPACES:'true',CODESPACE_NAME:'current-workspace',GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:'app.github.dev'};
+ for(const AX_FACE_ORIGIN of ['http://127.0.0.1:8080','http://localhost:8080','https://old-workspace-8080.app.github.dev']){
+  const c=readConfig({...cs,AX_FACE_ORIGIN});assert.equal(c.origin,'https://current-workspace-8080.app.github.dev');assert.equal(c.ignoredOrigin,true);
+ }
+ const explicit=readConfig({...cs,AX_FACE_ORIGIN:'https://private.example',AX_FACE_ORIGIN_MODE:'explicit'});assert.equal(explicit.origin,'https://private.example');
+});

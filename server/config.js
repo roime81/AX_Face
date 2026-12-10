@@ -24,11 +24,17 @@ export function readConfig(env=process.env){
   if(/^[a-z0-9][a-z0-9-]*$/.test(name)&&/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(domain))forwarded='https://'+name+'-'+port+'.'+domain;
   else if(!env.AX_FACE_ORIGIN)errors.push('Codespaces forwarding variables missing; set AX_FACE_ORIGIN explicitly');
  }
- const origin=env.AX_FACE_ORIGIN||forwarded||'http://127.0.0.1:'+port;
+ // The current Codespace's trusted environment is authoritative. A stale .env or
+ // exported localhost URL from a previous install must not override forwarding.
+ // Explicit custom origins remain possible outside Codespaces, or by deliberate opt-in.
+ if(env.AX_FACE_ORIGIN_MODE&&!['auto','explicit'].includes(env.AX_FACE_ORIGIN_MODE))errors.push('AX_FACE_ORIGIN_MODE: expected auto or explicit');
+ if(env.AX_FACE_ORIGIN_MODE==='explicit'&&!env.AX_FACE_ORIGIN)errors.push('Explicit origin mode requires AX_FACE_ORIGIN');
+ const origin=(env.AX_FACE_ORIGIN_MODE==='explicit'?env.AX_FACE_ORIGIN:forwarded||env.AX_FACE_ORIGIN)||'http://127.0.0.1:'+port;
+ const ignoredOrigin=!!(forwarded&&env.AX_FACE_ORIGIN&&env.AX_FACE_ORIGIN!==origin);
  try{const u=new URL(origin);if(u.origin!==origin||!['http:','https:'].includes(u.protocol))throw Error()}catch{errors.push('AX_FACE_ORIGIN: enter an exact HTTP(S) origin without a trailing slash')}
  if(!['127.0.0.1','::1','localhost'].includes(host)&&(!env.AX_FACE_ORIGIN||!origin.startsWith('https://')))errors.push('Network mode: explicit HTTPS AX_FACE_ORIGIN and a trusted TLS proxy are required');
  if(env.AX_FACE_WRITE&&!['0','1'].includes(env.AX_FACE_WRITE))errors.push('AX_FACE_WRITE: expected 0 or 1');
  if(env.AX_FACE_DB_MODE&&!['compose','external'].includes(env.AX_FACE_DB_MODE))errors.push('AX_FACE_DB_MODE: expected compose or external');
  if(errors.length)throw Error('AX Face configuration required:\n- '+errors.join('\n- ')+'\nRun bash install.sh (first setup) or bash configure.sh, then bash start.sh.');
- return {username,password,spaces,host,port,origin,forwarded,writable:env.AX_FACE_WRITE==='1',databaseUrl:env.DATABASE_URL,dbMode:env.AX_FACE_DB_MODE||'external'};
+ return {username,password,spaces,host,port,origin,forwarded,ignoredOrigin,writable:env.AX_FACE_WRITE==='1',databaseUrl:env.DATABASE_URL,dbMode:env.AX_FACE_DB_MODE||'external'};
 }

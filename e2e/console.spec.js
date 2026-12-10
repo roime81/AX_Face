@@ -36,7 +36,7 @@ test('API requires auth and scopes; unavailable runtime returns 503',async({requ
  const invalid=await request.post('/api/auth/login',{headers,data:{username:process.env.AX_FACE_USER,password:'incorrect'}});
  expect(invalid.status()).toBe(401);
  const blocked=await request.post('/api/auth/login',{headers:{...headers,Origin:'https://other.example'},data:{username:process.env.AX_FACE_USER,password:process.env.AX_FACE_PASSWORD}});
- expect(blocked.status()).toBe(403);
+ expect(blocked.status()).toBe(403);expect((await blocked.json()).expectedOrigin).toBe(origin);
  const login=await request.post('/api/auth/login',{headers,data:{username:process.env.AX_FACE_USER,password:process.env.AX_FACE_PASSWORD}});
  expect(login.status()).toBe(200);expect(login.headers()['set-cookie']).toContain('HttpOnly');
  expect((await request.get('/api/ax/configuration',{headers:{'Sec-Fetch-Site':'cross-site'}})).status()).toBe(403);

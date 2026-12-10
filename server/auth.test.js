@@ -16,3 +16,13 @@ test('only same-origin mutations accepted, cross-site API fetch rejected',()=>{
  assert.equal(apiRequestAllowed({method:'GET',headers:{'sec-fetch-site':'cross-site'}},origin),false);
  assert.equal(apiRequestAllowed({method:'POST',headers:{origin:'https://other.example','x-ax-face':'local'}},origin),false);
 });
+
+test('derived Codespaces origin still rejects unrelated and sibling origins',async()=>{
+ const {readConfig}=await import('./config.js');
+ const c=readConfig({AX_FACE_USER:'ci',AX_FACE_PASSWORD:'x'.repeat(32),AX_FACE_ATESPACES:'ci',DATABASE_URL:'postgresql://ci@localhost/ci',CODESPACES:'true',CODESPACE_NAME:'current',GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:'app.github.dev',AX_FACE_ORIGIN:'http://localhost:8080'});
+ const req=origin=>({method:'POST',headers:{origin,'x-ax-face':'local','sec-fetch-site':'same-origin'}});
+ assert.equal(apiRequestAllowed(req('https://current-8080.app.github.dev'),c.origin),true);
+ assert.equal(apiRequestAllowed(req('https://other-8080.app.github.dev'),c.origin),false);
+ assert.equal(apiRequestAllowed(req('http://localhost:8080'),c.origin),false);
+ assert.match(sessionCookie('a'.repeat(64),c.origin.startsWith('https://')),/; Secure/);
+});

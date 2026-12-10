@@ -74,6 +74,7 @@ async function configure(){
  const config=readConfig(effective);
  console.log('Configuration saved to .env (owner-only permissions). Existing non-empty values retained.');
  console.log('Operator: '+config.username+' | Atespaces: '+config.spaces.join(', ')+' | '+(config.writable?'Write enabled':'Read-only AX'));
+ if(config.ignoredOrigin)console.warn('Ignoring stale AX_FACE_ORIGIN; current Codespaces HTTPS URL takes precedence.');
  console.log('Browser URL: '+config.origin);
  console.log('Find the generated login password privately in .env (AX_FACE_PASSWORD); never share or commit this file. Environment-managed credentials remain in your secret store.');
 }
@@ -100,6 +101,7 @@ async function prepare({startDatabase=false}={}){
   console.log('Codespaces: keep forwarded port '+cfg.port+' PRIVATE. Open the HTTPS address shown below via the Ports tab.');
   console.log('To set private visibility after forwarding: gh codespace ports visibility '+cfg.port+':private -c '+process.env.CODESPACE_NAME);
  }
+ if(cfg.ignoredOrigin)console.warn('Ignoring stale AX_FACE_ORIGIN; current Codespaces HTTPS URL takes precedence.');
  console.log('Browser URL: '+cfg.origin);
 }
 async function main(){

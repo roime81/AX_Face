@@ -2,7 +2,7 @@
  import {onMount} from 'svelte';
  import {Boxes,ArrowRight,LockKeyhole,ShieldCheck,Eye,EyeOff,Server,Database,LogIn,RefreshCw} from 'lucide-svelte';
  import App from './App.svelte';
- let state='checking',username='',password='',showPassword=false,busy=false,error='',actor='';
+ let state='checking',username='',password='',showPassword=false,busy=false,error='',actor='',expectedOrigin='';
  let generation=0;
  async function check(){
   const id=++generation;state='checking';error='';
@@ -15,11 +15,11 @@
   }catch(e){if(id===generation){state='error';error=e.message}}
  }
  async function signIn(){
-  if(busy||!username||!password)return;busy=true;error='';
+  if(busy||!username||!password)return;busy=true;error='';expectedOrigin='';
   try{
    const r=await fetch('/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-AX-Face':'local'},body:JSON.stringify({username,password})});
    let j;try{j=await r.json()}catch{throw Error('Unable to reach AX Face. Check the browser URL.')}
-   if(!r.ok)throw Error(j.error||'Sign-in failed');
+   if(!r.ok){if(r.status===403&&typeof j.expectedOrigin==='string'){try{const u=new URL(j.expectedOrigin);if(['http:','https:'].includes(u.protocol)&&u.origin===j.expectedOrigin&&u.origin!==window.location.origin)expectedOrigin=u.origin}catch{}password='';showPassword=false}throw Error(j.error||'Sign-in failed')}
    password='';actor=j.actor;state='authenticated';
   }catch(e){error=e.message}finally{busy=false}
  }
@@ -58,7 +58,7 @@
     {#if state==='checking'}<p role="status">Checking your session…</p>
     {:else if state==='error'}<div class="error" role="alert">{error}</div><button class="primary auth-submit" on:click={check}><RefreshCw size={17}/> Retry connection</button>
     {:else}
-     {#if error}<div class="error" role="alert">{error}</div>{/if}
+     {#if error}<div class="error" role="alert">{error}{#if expectedOrigin}<p>Configured address: <a href={expectedOrigin} rel="noreferrer">{expectedOrigin}</a></p>{/if}</div>{/if}
      <form on:submit|preventDefault={signIn}>
       <label for="operator-name">Username</label><input id="operator-name" name="username" autocomplete="username" required maxlength="1024" bind:value={username} placeholder="Enter your username"/>
       <label for="operator-password">Password</label><div class="auth-password"><input id="operator-password" name="password" autocomplete="current-password" type={showPassword?'text':'password'} required maxlength="1024" bind:value={password} placeholder="Enter your password"/><button type="button" class="icon" aria-label={showPassword?'Hide password':'Show password'} on:click={()=>showPassword=!showPassword}>{#if showPassword}<EyeOff size={19}/>{:else}<Eye size={19}/>{/if}</button></div>

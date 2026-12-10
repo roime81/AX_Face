@@ -16,7 +16,7 @@ The installer prompts for your operator name and actual authorized AX atespace(s
 
 For subsequent runs use `bash start.sh`. To configure without installing use `bash configure.sh`. To install/build without starting use `bash install.sh --no-start`. To check connectivity without starting PostgreSQL use `npm run doctor`. Direct `npm start` automatically loads .env but expects PostgreSQL already running. Shell/secret-store environment variables override .env. For external PostgreSQL set DATABASE_URL and AX_FACE_DB_MODE=external before configuration.
 
-Open the printed browser origin and use the dedicated AX Face login page with AX_FACE_USER and AX_FACE_PASSWORD from your private .env or secret store. In Codespaces, the HTTPS origin is derived from CODESPACE_NAME and GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN if AX_FACE_ORIGIN is unset. Open the application in the Ports tab, keep port 8080 Private, and never forward PostgreSQL. If you previously set a loopback AX_FACE_ORIGIN, remove that override for browser-based Codespaces access. For a custom forwarded port, set PORT before startup. Keep generated secrets out of logs and Git. Codespaces storage persists across ordinary restarts but deleting the Codespace can delete the local database volume; back up or use external PostgreSQL for durable hosting.
+Open the printed browser origin and use the dedicated AX Face login page with AX_FACE_USER and AX_FACE_PASSWORD from your private .env or secret store. In Codespaces, the HTTPS origin is derived from CODESPACE_NAME and GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN and takes precedence over stale AX_FACE_ORIGIN settings in automatic mode. To deliberately use a custom reverse proxy, set AX_FACE_ORIGIN_MODE=explicit and AX_FACE_ORIGIN to its exact HTTPS origin. Open the application in the Ports tab, keep port 8080 Private, and never forward PostgreSQL. A previously configured loopback or old Codespaces origin is ignored automatically. For a custom forwarded port, set PORT before startup. Keep generated secrets out of logs and Git. Codespaces storage persists across ordinary restarts but deleting the Codespace can delete the local database volume; back up or use external PostgreSQL for durable hosting.
 
 ```sh
 # Optional: explicitly keep the forwarded port private (after it is forwarded).
@@ -33,6 +33,7 @@ gh codespace ports visibility 8080:private -c "$CODESPACE_NAME"
 | AX_FACE_PASSWORD | Yes | Unique secret of at least 24 characters |
 | AX_FACE_ATESPACES | Yes | Comma-separated real AX atespaces operator may access |
 | AX_FACE_ORIGIN | For network | Exact browser origin (default http://127.0.0.1:8080) |
+| AX_FACE_ORIGIN_MODE | No | auto (default) or explicit custom origin |
 | AX_FACE_HOST | No | Listener (default loopback); network mode requires HTTPS proxy |
 | AX_FACE_WRITE | No | Set 1 to allow AX resume/suspend; default read-only |
 | AX_BINARY | No | Trusted CLI executable path; default ax on PATH |

@@ -8,6 +8,7 @@ import {createStore} from './db.js';
 let config;
 try{loadEnvironment();config=readConfig()}catch(e){console.error(e.message);process.exit(1)}
 const {host,port,password,username,spaces,origin}=config;
+if(config.ignoredOrigin)console.warn('Ignoring stale AX_FACE_ORIGIN in Codespaces auto mode. Browser origin: '+origin);
 const root=resolve('dist');
 await stat(resolve(root,'index.html'));
 const db=createStore(config.databaseUrl);
@@ -28,7 +29,7 @@ const server=http.createServer(async(req,res)=>{
  // All private data and mutations remain behind a database-backed session.
  if(u.pathname.startsWith('/api/')||u.pathname==='/readyz'){
   if(!['GET','POST'].includes(req.method))return json(res,405,{error:'Method not allowed'});
-  if(!apiRequestAllowed(req,origin))return json(res,403,{error:'Request origin rejected. Open the configured AX Face browser URL.'});
+  if(!apiRequestAllowed(req,origin))return json(res,403,{error:'Request origin rejected. Open the configured AX Face browser URL.',expectedOrigin:origin});
   if(u.pathname==='/api/auth/login'&&req.method==='POST'){
    const body=await loginBody(req);
    if(!body||typeof body.username!=='string'||typeof body.password!=='string')return json(res,400,{error:'Enter a valid username and password.'});
