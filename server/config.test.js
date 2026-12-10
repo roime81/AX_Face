@@ -11,10 +11,10 @@ test('Codespaces selects exact forwarded HTTPS origin and loopback listener',()=
  assert.equal(readConfig({...base,AX_FACE_ORIGIN:'https://private.example',AX_FACE_HOST:'0.0.0.0'}).origin,'https://private.example');
  assert.throws(()=>readConfig({...base,AX_FACE_HOST:'0.0.0.0'}),/Network mode/);
 });
-test('first install creates independent secrets and a matching persistent database URL',()=>{
+test('first install creates bootstrap credentials and a random persistent database password',()=>{
  const a=planSetup({}, {}, {username:'ci-user',spaces:'ci-space'});
  assert.equal(a.effective.AX_FACE_DB_MODE,'compose');
- assert.match(a.updates.AX_FACE_PASSWORD,/^[a-f0-9]{64}$/);
+ assert.equal(a.updates.AX_FACE_PASSWORD,'admin');assert.match(a.updates.POSTGRES_PASSWORD,/^[a-f0-9]{64}$/);
  assert.notEqual(a.updates.POSTGRES_PASSWORD,a.updates.AX_FACE_PASSWORD);
  assert.equal(new URL(a.updates.DATABASE_URL).password,a.updates.POSTGRES_PASSWORD);
  const parsed=parseEnv(appendConfig('',a.updates));

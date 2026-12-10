@@ -12,7 +12,8 @@
     "test:e2e": "playwright test",
     "configure": "bash configure.sh",
     "installation": "bash install.sh",
-    "doctor": "node scripts/setup.js doctor"
+    "doctor": "node scripts/setup.js doctor",
+    "reset-admin": "node scripts/reset-admin.js"
   },
   "dependencies": {
     "svelte": "^5.0.0",

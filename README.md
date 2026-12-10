@@ -12,7 +12,7 @@ cd AX_Face
 bash install.sh
 ```
 
-The installer prompts for your operator name and actual authorized AX atespace(s), generates independent random operator and database passwords when missing, writes a mode-0600 ignored .env, installs packages, builds the UI, starts the persistent PostgreSQL service, checks database connectivity, probes the AX runtime and starts the server. Existing non-empty credentials and volumes are retained. It does not install AX itself or create agent resources. An unavailable AX runtime remains explicitly unavailable.
+The installer prompts for your operator name and actual authorized AX atespace(s), uses admin / admin for first-run operator bootstrap and generates a random database password when missing, writes a mode-0600 ignored .env, installs packages, builds the UI, starts the persistent PostgreSQL service, checks database connectivity, probes the AX runtime and starts the server. Existing non-empty credentials and volumes are retained. It does not install AX itself or create agent resources. An unavailable AX runtime remains explicitly unavailable.
 
 For subsequent runs use `bash start.sh`. To configure without installing use `bash configure.sh`. To install/build without starting use `bash install.sh --no-start`. To check connectivity without starting PostgreSQL use `npm run doctor`. Direct `npm start` automatically loads .env but expects PostgreSQL already running. Shell/secret-store environment variables override .env. For external PostgreSQL set DATABASE_URL and AX_FACE_DB_MODE=external before configuration.
 
@@ -29,8 +29,8 @@ gh codespace ports visibility 8080:private -c "$CODESPACE_NAME"
 | Variable | Required | Purpose |
 |---|---|---|
 | DATABASE_URL | Yes | PostgreSQL connection URL; configure verified TLS for remote DB |
-| AX_FACE_USER | Yes | Actual operator login name |
-| AX_FACE_PASSWORD | Yes | Unique secret of at least 24 characters |
+| AX_FACE_USER | Yes | Initial operator login name (default admin) |
+| AX_FACE_PASSWORD | Yes | Initial password only; admin bootstrap or at least 12 characters |
 | AX_FACE_ATESPACES | Yes | Comma-separated real AX atespaces operator may access |
 | AX_FACE_ORIGIN | For network | Exact browser origin (default http://127.0.0.1:8080) |
 | AX_FACE_ORIGIN_MODE | No | auto (default) or explicit custom origin |
@@ -51,7 +51,7 @@ For a network deployment use a trusted TLS reverse proxy, exact HTTPS origin, st
 
 ## Authentication
 
-AX Face uses a dedicated Svelte sign-in page instead of HTTP Basic authentication. The public HTML and compiled assets contain no runtime records. All data APIs require an authenticated PostgreSQL-backed session; cross-origin API requests and mutations are rejected. The session cookie is HttpOnly, SameSite=Lax, and Secure with a __Host- prefix when the configured origin is HTTPS. Sessions expire after eight hours, survive server restart, and are revoked at sign-out. Changing the configured operator password invalidates prior cookies. Only hashed session tokens are stored. Failed login attempts are limited per server process; production multi-instance deployments still need proxy rate limiting and enterprise identity management. No default account or self-registration is provided.
+AX Face uses a dedicated Svelte sign-in page instead of HTTP Basic authentication. The public HTML and compiled assets contain no runtime records. All data APIs require an authenticated PostgreSQL-backed session; cross-origin API requests and mutations are rejected. The session cookie is HttpOnly, SameSite=Lax, and Secure with a __Host- prefix when the configured origin is HTTPS. Sessions expire after eight hours, survive server restart, and are revoked at sign-out. Changing credentials in Settings invalidates all prior sessions. Only hashed session tokens are stored. Failed login attempts are limited per server process; production multi-instance deployments still need proxy rate limiting and enterprise identity management. First-run private bootstrap defaults to admin / admin, and requires a password change before any AX data API is accessible. PostgreSQL is authoritative for credentials after initialization; changing .env does not overwrite the account. No public registration is provided.
 
 In Codespaces, open the exact forwarded HTTPS URL printed at startup in a browser tab (not an embedded iframe). Cross-site top-level navigation to the public login shell is permitted, while cross-site API calls remain blocked. Keep the forwarded port private. Existing operator credentials and PostgreSQL data are preserved.
 
@@ -78,3 +78,9 @@ Remaining: verified AX cluster integration, typed gRPC, actual task submission, 
 ### Login origin diagnostics
 
 The browser uses same-origin fetch and a same-origin referrer policy. The API still rejects cross-site and sibling-site requests, explicit mismatched origins, and POST requests without the required application header. If Origin is missing or null, the fallback requires browser-controlled Sec-Fetch-Site: same-origin and the exact configured origin in X-AX-Face-Origin. No CORS exception or wildcard origin is enabled. If login fails, the UI displays the browser and configured origins plus a rejection reason; the server logs the reason without passwords, request bodies or cookies. Open the printed forwarded URL directly, not in an embedded frame. If a reverse proxy is used, it must preserve Origin, Sec-Fetch-Site and application request headers. Do not forward screenshots containing credentials.
+
+### Change or reset administrator credentials
+
+For a new private installation, sign in with `admin / admin` if no initial credentials were supplied. A mandatory change screen prevents access to any AX resources until you choose a password of at least 12 characters. To change your username/password later, go to Settings → Change username and password. The database stores a salted scrypt password hash; credential changes revoke all sessions. The original internal actor identifier remains stable, so preferences, drafts and audit history remain associated with the same operator.
+
+For an existing installation, the original environment credentials are imported once. To deliberately reset to `admin / admin`, stop the server and run `npm run reset-admin -- --confirm`, then `./start.sh`. This resets only the operator credentials, not the database or resources. Do not expose a bootstrap account to the public internet. Non-loopback deployments must use a strong initial password or deliberately enable private bootstrap with AX_FACE_ALLOW_BOOTSTRAP=1. In Codespaces keep port visibility Private and change the password immediately. Origin checks remain unchanged.

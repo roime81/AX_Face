@@ -6,14 +6,14 @@ export function loadEnvironment(file=resolve('.env')){
  if(existsSync(file))process.loadEnvFile(file);
 }
 export function readConfig(env=process.env){
- const username=env.AX_FACE_USER||'';
- const password=env.AX_FACE_PASSWORD||'';
+ const username=env.AX_FACE_USER||'admin';
+ const password=env.AX_FACE_PASSWORD||'admin';
  const spaces=[...new Set((env.AX_FACE_ATESPACES||'').split(',').map(s=>s.trim()).filter(Boolean))];
  const host=env.AX_FACE_HOST||'127.0.0.1';
  const port=Number(env.PORT||8080);
  const errors=[];
- if(!username||/[:\x00-\x1f\x7f]/.test(username))errors.push('AX_FACE_USER: enter an operator name without colons or control characters');
- if(password.length<24)errors.push('AX_FACE_PASSWORD: provide a unique password of at least 24 characters');
+ if(!/^[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,127}$/.test(username))errors.push('AX_FACE_USER: enter a valid operator name');
+ if(password!=='admin'&&(password.length<12||password.length>1024))errors.push('AX_FACE_PASSWORD: initial password must contain at least 12 characters');
  if(!spaces.length||!spaces.every(validName))errors.push('AX_FACE_ATESPACES: enter real lowercase AX atespaces separated by commas');
  if(!env.DATABASE_URL)errors.push('DATABASE_URL: PostgreSQL connection URL is required');
  else{try{const u=new URL(env.DATABASE_URL);if(!['postgres:','postgresql:'].includes(u.protocol))throw Error()}catch{errors.push('DATABASE_URL: expected a valid PostgreSQL URL')}}
@@ -36,5 +36,6 @@ export function readConfig(env=process.env){
  if(env.AX_FACE_WRITE&&!['0','1'].includes(env.AX_FACE_WRITE))errors.push('AX_FACE_WRITE: expected 0 or 1');
  if(env.AX_FACE_DB_MODE&&!['compose','external'].includes(env.AX_FACE_DB_MODE))errors.push('AX_FACE_DB_MODE: expected compose or external');
  if(errors.length)throw Error('AX Face configuration required:\n- '+errors.join('\n- ')+'\nRun bash install.sh (first setup) or bash configure.sh, then bash start.sh.');
- return {username,password,spaces,host,port,origin,forwarded,ignoredOrigin,writable:env.AX_FACE_WRITE==='1',databaseUrl:env.DATABASE_URL,dbMode:env.AX_FACE_DB_MODE||'external'};
+ const bootstrapAllowed=['127.0.0.1','::1','localhost'].includes(host)&&(!origin.startsWith('https://')||!!forwarded)||env.AX_FACE_ALLOW_BOOTSTRAP==='1';
+ return {username,password,spaces,host,port,origin,forwarded,ignoredOrigin,bootstrapAllowed,writable:env.AX_FACE_WRITE==='1',databaseUrl:env.DATABASE_URL,dbMode:env.AX_FACE_DB_MODE||'external'};
 }

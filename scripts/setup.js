@@ -13,9 +13,9 @@ export function planSetup(fileValues={},environment={},answers={},generate=secre
  // External environment overrides are respected, never copied into the secret file.
  const updates={};
  const put=(key,value)=>{if(!effective[key]){updates[key]=String(value);effective[key]=String(value)}};
- put('AX_FACE_USER',answers.username||'');
+ put('AX_FACE_USER',answers.username||'admin');
  put('AX_FACE_ATESPACES',answers.spaces||'');
- put('AX_FACE_PASSWORD',generate());
+ put('AX_FACE_PASSWORD','admin');
  put('AX_FACE_WRITE','0');
  const mode=effective.AX_FACE_DB_MODE||(effective.DATABASE_URL?'external':'compose');
  put('AX_FACE_DB_MODE',mode);
@@ -58,14 +58,11 @@ async function configure(){
  const existing=parseEnv(previous);
  const current={...existing,...process.env};
  const answers={};
- if(!current.AX_FACE_USER||!current.AX_FACE_ATESPACES){
+ if(!current.AX_FACE_ATESPACES){
   if(!process.stdin.isTTY)throw Error('Interactive setup requires a terminal. Set AX_FACE_USER and AX_FACE_ATESPACES in .env or the environment for unattended setup.');
   const rl=createInterface({input:process.stdin,output:process.stdout});
   try{
-   if(!current.AX_FACE_USER){
-    const suggested=process.env.GITHUB_USER||process.env.USER||'';
-    answers.username=(await rl.question('AX Face operator name'+(suggested?' ['+suggested+']':'')+': ')).trim()||suggested;
-   }
+
    if(!current.AX_FACE_ATESPACES)answers.spaces=(await rl.question('Authorized AX atespaces (comma-separated; enter default only if that is your real atespace): ')).trim();
   }finally{rl.close()}
  }
@@ -76,7 +73,7 @@ async function configure(){
  console.log('Operator: '+config.username+' | Atespaces: '+config.spaces.join(', ')+' | '+(config.writable?'Write enabled':'Read-only AX'));
  if(config.ignoredOrigin)console.warn('Ignoring stale AX_FACE_ORIGIN; current Codespaces HTTPS URL takes precedence.');
  console.log('Browser URL: '+config.origin);
- console.log('Find the generated login password privately in .env (AX_FACE_PASSWORD); never share or commit this file. Environment-managed credentials remain in your secret store.');
+ console.log('First-run credentials default to admin / admin unless explicitly configured. Change them immediately on sign-in. Existing database accounts are not overwritten by .env. Keep the forwarded port private.');
 }
 async function prepare({startDatabase=false}={}){
  loadEnvironment();

@@ -86,3 +86,22 @@ test('login page, invalid password, session reload and logout',async({page})=>{
  expect((await fetch(origin+'/api/auth/session',{headers:{Cookie:session.name+'='+session.value}})).status).toBe(401);
  await page.reload();await expect(page.getByRole('heading',{name:'Sign in to AX Face'})).toBeVisible();
 });
+
+test('existing operator can change username and password without losing drafts',async({page,request})=>{
+ await signIn(page);
+ await page.getByRole('button',{name:'Settings',exact:true}).click();
+ await page.getByRole('button',{name:'Change username and password'}).click();
+ await page.getByLabel('New username',{exact:true}).fill('renamed-ci-operator');
+ await page.getByLabel('Current password',{exact:true}).fill(process.env.AX_FACE_PASSWORD);
+ await page.getByLabel('New password',{exact:true}).fill('ci-replacement-long-password');
+ await page.getByLabel('Confirm new password',{exact:true}).fill('ci-replacement-long-password');
+ await page.getByRole('button',{name:'Save credentials',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Sign in to AX Face'})).toBeVisible();
+ const old=await request.post('/api/auth/login',{headers,data:{username:process.env.AX_FACE_USER,password:process.env.AX_FACE_PASSWORD}});expect(old.status()).toBe(401);
+ await page.getByLabel('Username',{exact:true}).fill('renamed-ci-operator');
+ await page.getByLabel('Password',{exact:true}).fill('ci-replacement-long-password');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Mission control',exact:true})).toBeVisible();
+ const login=await request.post('/api/auth/login',{headers,data:{username:'renamed-ci-operator',password:'ci-replacement-long-password'}});expect(login.status()).toBe(200);
+ const restore=await request.post('/api/auth/change-credentials',{headers,data:{username:process.env.AX_FACE_USER,currentPassword:'ci-replacement-long-password',newPassword:process.env.AX_FACE_PASSWORD}});expect(restore.status()).toBe(200);
+});

@@ -5,6 +5,7 @@ import {createAuth,apiRequestRejection,loginBody} from './auth.js';
 import {createBridge} from './bridge.js';
 import {loadEnvironment,readConfig} from './config.js';
 import {createStore} from './db.js';
+import {initializeAccount} from './accounts.js';
 let config;
 try{loadEnvironment();config=readConfig()}catch(e){console.error(e.message);process.exit(1)}
 const {host,port,password,username,spaces,origin}=config;
@@ -13,8 +14,12 @@ const root=resolve('dist');
 await stat(resolve(root,'index.html'));
 const db=createStore(config.databaseUrl);
 try{await db.migrate()}catch{console.error('PostgreSQL initialization failed. Run bash start.sh or npm run doctor; verify DATABASE_URL and existing database credentials.');await db.close();process.exit(1)}
-const bridge=createBridge({db,actor:username,spaces,writable:config.writable});
-const auth=createAuth({db,username,password,origin});
+let account;
+try{account=await initializeAccount(db,config)}catch(e){console.error(e.message);await db.close();process.exit(1)}
+if(account.must_change&&!config.bootstrapAllowed){console.error('Complete the initial password change from private local access before exposing AX Face.');await db.close();process.exit(1)}
+if(account.must_change)console.warn('Initial administrator must change credentials before accessing AX resources. Keep this port private.');
+const bridge=createBridge({db,actor:account.actor,spaces,writable:config.writable});
+const auth=createAuth({db,origin});
 const mime={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2'};
 const security={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'Cache-Control':'no-store'};
 function send(res,code,body,type='text/plain; charset=utf-8'){res.writeHead(code,{'Content-Type':type});res.end(body)}
@@ -40,14 +45,22 @@ const server=http.createServer(async(req,res)=>{
    if(!body||typeof body.username!=='string'||typeof body.password!=='string')return json(res,400,{error:'Enter a valid username and password.'});
    const result=await auth.login(req,body);
    if(result.cookie)res.setHeader('Set-Cookie',result.cookie);
-   return json(res,result.status,result.status===200?{actor:result.actor}:{error:result.error});
+   return json(res,result.status,result.status===200?{actor:result.actor,username:result.username,mustChange:result.mustChange}:{error:result.error});
   }
   if(u.pathname==='/api/auth/logout'&&req.method==='POST'){
    res.setHeader('Set-Cookie',await auth.logout(req));return json(res,200,{signedOut:true});
   }
   const session=await auth.session(req);
   if(!session)return json(res,401,{error:'Sign in required'});
-  if(u.pathname==='/api/auth/session'&&req.method==='GET')return json(res,200,{actor:session.actor,expiresAt:session.expires_at});
+  if(u.pathname==='/api/auth/session'&&req.method==='GET')return json(res,200,{actor:session.actor,username:session.username,mustChange:session.mustChange,expiresAt:session.expires_at});
+  if(u.pathname==='/api/auth/change-credentials'&&req.method==='POST'){
+   const body=await loginBody(req);
+   if(!body)return json(res,400,{error:'Invalid credential request'});
+   const result=await auth.change(session,body);
+   if(result.cookie)res.setHeader('Set-Cookie',result.cookie);
+   return json(res,result.status,result.status===200?{changed:true}:{error:result.error});
+  }
+  if(session.mustChange)return json(res,403,{error:'Change the initial password before accessing AX resources.',code:'PASSWORD_CHANGE_REQUIRED'});
   if(u.pathname==='/readyz'&&req.method==='GET'){await db.ready();return send(res,200,'ok')}
   if(u.pathname.startsWith('/api/ax/'))return await bridge(req,res);
   return json(res,404,{error:'Not found'});

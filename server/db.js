@@ -24,10 +24,16 @@ export function createStore(connectionString){
       occurred_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS ax_face_audit_space_id ON ax_face_audit(atespace,id DESC);
+    CREATE TABLE IF NOT EXISTS ax_face_account (
+      id integer PRIMARY KEY CHECK(id=1), actor text NOT NULL,
+      username text NOT NULL, password_hash text NOT NULL, must_change boolean NOT NULL,
+      credential_version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS ax_face_sessions (
       token_hash text PRIMARY KEY, actor text NOT NULL,
       created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL
     );
+    ALTER TABLE ax_face_sessions ADD COLUMN IF NOT EXISTS credential_version integer;
     CREATE INDEX IF NOT EXISTS ax_face_sessions_expiry ON ax_face_sessions(expires_at);
     CREATE TABLE IF NOT EXISTS ax_face_drafts (
       actor text NOT NULL, atespace text NOT NULL, name text NOT NULL,
@@ -38,11 +44,26 @@ export function createStore(connectionString){
    }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}
   },
   async ready(){await pool.query('SELECT 1')},
-  async createSession(hash,actor,seconds){
-   await pool.query('DELETE FROM ax_face_sessions WHERE expires_at <= now()');
-   await pool.query("INSERT INTO ax_face_sessions(token_hash,actor,expires_at) VALUES($1,$2,now()+$3*interval '1 second')",[hash,actor,seconds]);
+  async account(){return (await pool.query('SELECT actor,username,password_hash,must_change,credential_version FROM ax_face_account WHERE id=1')).rows[0]||null},
+  async initializeAccount(username,hash,mustChange){
+   await pool.query('INSERT INTO ax_face_account(id,actor,username,password_hash,must_change) VALUES(1,$1,$1,$2,$3) ON CONFLICT(id) DO NOTHING',[username,hash,mustChange]);
+   return this.account();
   },
-  async session(hash){return (await pool.query('SELECT actor,expires_at FROM ax_face_sessions WHERE token_hash=$1 AND expires_at>now()',[hash])).rows[0]||null},
+  async rotateAccount(version,username,hash,mustChange=false){
+   const c=await pool.connect();
+   try{
+    await c.query('BEGIN');
+    const r=await c.query('UPDATE ax_face_account SET username=$2,password_hash=$3,must_change=$4,credential_version=credential_version+1,updated_at=now() WHERE id=1 AND credential_version=$1',[version,username,hash,mustChange]);
+    if(r.rowCount!==1){await c.query('ROLLBACK');return false}
+    await c.query('DELETE FROM ax_face_sessions');
+    await c.query('COMMIT');return true;
+   }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}
+  },
+  async createSession(hash,actor,seconds,version=null){
+   await pool.query('DELETE FROM ax_face_sessions WHERE expires_at <= now()');
+   await pool.query("INSERT INTO ax_face_sessions(token_hash,actor,expires_at,credential_version) VALUES($1,$2,now()+$3*interval '1 second',$4)",[hash,actor,seconds,version]);
+  },
+  async session(hash){return (await pool.query('SELECT actor,expires_at,credential_version FROM ax_face_sessions WHERE token_hash=$1 AND expires_at>now()',[hash])).rows[0]||null},
   async revokeSession(hash){await pool.query('DELETE FROM ax_face_sessions WHERE token_hash=$1',[hash])},
   async preference(actor){return (await pool.query('SELECT theme,atespace FROM ax_face_preferences WHERE actor=$1',[actor])).rows[0]||null},
   async savePreference(actor,theme,space){await pool.query('INSERT INTO ax_face_preferences(actor,theme,atespace) VALUES($1,$2,$3) ON CONFLICT(actor) DO UPDATE SET theme=excluded.theme,atespace=excluded.atespace,updated_at=now()',[actor,theme,space])},

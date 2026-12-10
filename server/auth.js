@@ -1,4 +1,5 @@
-import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
+import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
+import {hashPassword,verifyPassword,validUsername,validPassword} from './accounts.js';
 export const SESSION_SECONDS=8*60*60;
 const digest=s=>createHash('sha256').update(s).digest();
 export function credentialsMatch(actual,expected){
@@ -15,25 +16,41 @@ export function readToken(header,secure){
  const token=matches[0].slice(name.length+1);
  return /^[a-f0-9]{64}$/.test(token)?token:null;
 }
-export function createAuth({db,username,password,origin}){
+export function createAuth({db,origin}){
  const secure=origin.startsWith('https://');
- // Binding the database digest to the configured credential invalidates existing sessions on password rotation.
- const key=digest(JSON.stringify([username,password]));
- const hash=token=>createHmac('sha256',key).update(token).digest('hex');
+ const hash=token=>createHash('sha256').update('ax-face-session-v2:').update(token).digest('hex');
  let failures=0,windowEnd=0;
  function limited(){if(Date.now()>=windowEnd){failures=0;windowEnd=Date.now()+60000}return failures>=10}
  return {
   secure,
-  async session(req){const token=readToken(req.headers.cookie,secure);if(!token)return null;const row=await db.session(hash(token));return row?.actor===username?row:null},
+  async session(req){
+   const token=readToken(req.headers.cookie,secure);if(!token)return null;
+   const row=await db.session(hash(token));if(!row)return null;
+   const account=await db.account();
+   return account&&row.actor===account.actor&&row.credential_version===account.credential_version?{...row,username:account.username,mustChange:account.must_change}:null;
+  },
   async login(req,body){
    if(limited())return {status:429,error:'Too many sign-in attempts. Try again in a minute.'};
-   const userOk=credentialsMatch(body?.username,username),passOk=credentialsMatch(body?.password,password);
+   const account=await db.account();
+   if(!account)throw Error('Account not initialized');
+   const userOk=credentialsMatch(body?.username,account.username),passOk=await verifyPassword(body?.password,account.password_hash);
    if(!userOk||!passOk){failures++;return {status:401,error:'Invalid username or password.'}}
    const previous=readToken(req.headers.cookie,secure);
    if(previous)await db.revokeSession(hash(previous));
    const token=randomBytes(32).toString('hex');
-   await db.createSession(hash(token),username,SESSION_SECONDS);
-   return {status:200,actor:username,cookie:sessionCookie(token,secure)};
+   await db.createSession(hash(token),account.actor,SESSION_SECONDS,account.credential_version);
+   return {status:200,actor:account.actor,username:account.username,mustChange:account.must_change,cookie:sessionCookie(token,secure)};
+  },
+  async change(session,body){
+   if(limited())return {status:429,error:'Too many attempts. Try again in a minute.'};
+   if(!validUsername(body?.username)||!validPassword(body?.newPassword))return {status:400,error:'Choose a valid username and a new password of at least 12 characters.'};
+   const account=await db.account();
+   if(!account||account.credential_version!==session.credential_version)return {status:401,error:'Sign in again.'};
+   if(!await verifyPassword(body?.currentPassword,account.password_hash)){failures++;return {status:401,error:'Current password is incorrect.'}}
+   if(body.newPassword===body.currentPassword&&account.must_change)return {status:400,error:'Choose a different password.'};
+   const changed=await db.rotateAccount(account.credential_version,body.username,await hashPassword(body.newPassword));
+   if(!changed)return {status:409,error:'Account changed elsewhere. Sign in again.'};
+   return {status:200,cookie:sessionCookie('',secure,0)};
   },
   async logout(req){const token=readToken(req.headers.cookie,secure);if(token)await db.revokeSession(hash(token));return sessionCookie('',secure,0)}
  };
