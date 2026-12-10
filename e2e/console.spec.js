@@ -27,3 +27,18 @@ test('API requires auth and scopes; unavailable runtime returns 503',async({requ
  expect((await request.post('/api/ax/tasks/resume/anything?atespace='+space)).status()).toBe(403);
  expect((await request.get('/')).headers()['content-security-policy']).toContain("frame-ancestors 'none'");
 });
+
+test('operator-created draft persists after browser reload',async({page})=>{
+ await page.goto('/');await page.getByRole('button',{name:'New task'}).click();
+ const name='ci-draft-'+Date.now();
+ await page.getByLabel('Task name',{exact:true}).fill(name);
+ await page.getByLabel('Goal',{exact:true}).fill('CI persistence verification only');
+ await page.getByLabel('Existing workspace',{exact:true}).fill('ci-workspace');
+ await page.getByLabel('Runner image (required for export)',{exact:true}).fill('ci-only-image');
+ await page.getByLabel('Runner command / executable',{exact:true}).fill('ci-only-command');
+ await page.getByRole('button',{name:'Save draft',exact:true}).click();
+ await expect(page.getByRole('status')).toHaveText('Draft saved to PostgreSQL.');
+ await page.reload();await page.getByRole('button',{name:'New task'}).click();
+ await page.getByLabel('Saved task drafts').selectOption(name);
+ await expect(page.getByLabel('Goal',{exact:true})).toHaveValue('CI persistence verification only');
+});

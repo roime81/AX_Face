@@ -36,6 +36,7 @@ export function createStore(connectionString){
   async preference(actor){return (await pool.query('SELECT theme,atespace FROM ax_face_preferences WHERE actor=$1',[actor])).rows[0]||null},
   async savePreference(actor,theme,space){await pool.query('INSERT INTO ax_face_preferences(actor,theme,atespace) VALUES($1,$2,$3) ON CONFLICT(actor) DO UPDATE SET theme=excluded.theme,atespace=excluded.atespace,updated_at=now()',[actor,theme,space])},
   async saveInventory(space,inventory){return (await pool.query('INSERT INTO ax_face_inventory(atespace,inventory) VALUES($1,$2) ON CONFLICT(atespace) DO UPDATE SET inventory=excluded.inventory,observed_at=now() RETURNING observed_at',[space,JSON.stringify(inventory)])).rows[0].observed_at},
+  async inventory(space){return (await pool.query('SELECT inventory,observed_at FROM ax_face_inventory WHERE atespace=$1',[space])).rows[0]||null},
   async audit(id,actor,space,action,resource,outcome){await pool.query('INSERT INTO ax_face_audit(operation_id,actor,atespace,action,resource,outcome) VALUES($1,$2,$3,$4,$5,$6)',[id,actor,space,action,resource,outcome])},
   async events(space){return (await pool.query('SELECT id,operation_id,actor,atespace,action,resource,outcome,occurred_at FROM ax_face_audit WHERE atespace=$1 ORDER BY id DESC LIMIT 100',[space])).rows},
   async drafts(actor,space){return (await pool.query('SELECT name,manifest,updated_at FROM ax_face_drafts WHERE actor=$1 AND atespace=$2 ORDER BY updated_at DESC LIMIT 100',[actor,space])).rows},
