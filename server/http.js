@@ -2,24 +2,17 @@ import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {createHash,timingSafeEqual} from 'node:crypto';
-import {createBridge,validName} from './bridge.js';
+import {createBridge} from './bridge.js';
+import {loadEnvironment,readConfig} from './config.js';
 import {createStore} from './db.js';
-const host=process.env.AX_FACE_HOST||'127.0.0.1';
-const port=Number(process.env.PORT||8080);
-const password=process.env.AX_FACE_PASSWORD||'';
-const username=process.env.AX_FACE_USER||'';
-const spaces=[...new Set((process.env.AX_FACE_ATESPACES||'').split(',').map(x=>x.trim()).filter(Boolean))];
-if(!username||username.includes(':')||!spaces.length||!spaces.every(validName))throw Error('Explicit AX_FACE_USER and valid AX_FACE_ATESPACES are required');
-const loopback=['127.0.0.1','::1','localhost'].includes(host);
-const origin=process.env.AX_FACE_ORIGIN||'http://127.0.0.1:'+port;
-if(password.length<24)throw Error('AX_FACE_PASSWORD must contain at least 24 characters');
-if(!loopback&&(!process.env.AX_FACE_ORIGIN||!origin.startsWith('https://')))throw Error('Network mode requires explicit HTTPS public origin and a trusted TLS reverse proxy');
-if(new URL(origin).origin!==origin)throw Error('AX_FACE_ORIGIN must be an exact origin');
+let config;
+try{loadEnvironment();config=readConfig()}catch(e){console.error(e.message);process.exit(1)}
+const {host,port,password,username,spaces,origin}=config;
 const root=resolve('dist');
 await stat(resolve(root,'index.html'));
-const db=createStore(process.env.DATABASE_URL);
-await db.migrate();
-const bridge=createBridge({db,actor:username,spaces,writable:process.env.AX_FACE_WRITE==='1'});
+const db=createStore(config.databaseUrl);
+try{await db.migrate()}catch{console.error('PostgreSQL initialization failed. Run bash start.sh or npm run doctor; verify DATABASE_URL and existing database credentials.');await db.close();process.exit(1)}
+const bridge=createBridge({db,actor:username,spaces,writable:config.writable});
 const hash=s=>createHash('sha256').update(s).digest();
 const expected=hash('Basic '+Buffer.from(username+':'+password).toString('base64'));
 const mime={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2'};
@@ -48,5 +41,5 @@ const server=http.createServer(async(req,res)=>{
  }catch{if(!res.headersSent)return send(res,500,'Request failed');res.end()}
 });
 server.requestTimeout=135000;server.headersTimeout=10000;server.maxHeadersCount=50;
-server.listen(port,host,()=>console.info('AX Face listening on '+host+':'+port+' (live only)'));
+server.listen(port,host,()=>console.info('AX Face listening on http://'+host+':'+port+' (live only). Browser origin: '+origin));
 for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{server.close(async()=>{await db.close();process.exit(0)});setTimeout(()=>process.exit(1),10000).unref()});

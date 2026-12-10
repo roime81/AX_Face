@@ -30,6 +30,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
+      - run: bash -n install.sh configure.sh start.sh
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium

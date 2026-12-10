@@ -2,11 +2,29 @@
 
 Independent Svelte 5 console for Google's [Agent Executor](https://github.com/google/ax). No fork, runtime simulation, seeded resources, or sample-data fallback. Google AX is authoritative for tasks, workspaces, models and gateways. AX Face requires a persistent PostgreSQL database and an authenticated operator.
 
-## Deployment (Linux host)
+## Quick install (Linux / GitHub Codespaces)
 
-1. Install Node.js 22+ and a compatible Google AX CLI; configure AX/Kubernetes access and verify `ax get tasks` for your authorized atespace.
-2. Use your existing PostgreSQL or start a private PostgreSQL 17 instance: copy `.env.example` to `.env`, fill the three POSTGRES variables with your own database name, user and password, then `docker compose up -d postgres`. The named volume persists across container recreation. Do not use `docker compose down -v` unless intentionally deleting the data.
-3. Set the following environment variables in your shell or protected secret store. The Node server does not automatically read .env; DATABASE_URL must include URL-encoded credentials as necessary.
+Prerequisites: Node.js 22+, npm, and Docker with Compose v2 if using bundled PostgreSQL. Install the real Google AX CLI and configure its cluster separately.
+
+```sh
+git clone https://github.com/roime81/AX_Face.git
+cd AX_Face
+bash install.sh
+```
+
+The installer prompts for your operator name and actual authorized AX atespace(s), generates independent random operator and database passwords when missing, writes a mode-0600 ignored .env, installs packages, builds the UI, starts the persistent PostgreSQL service, checks database connectivity, probes the AX runtime and starts the server. Existing non-empty credentials and volumes are retained. It does not install AX itself or create agent resources. An unavailable AX runtime remains explicitly unavailable.
+
+For subsequent runs use `bash start.sh`. To configure without installing use `bash configure.sh`. To install/build without starting use `bash install.sh --no-start`. To check connectivity without starting PostgreSQL use `npm run doctor`. Direct `npm start` automatically loads .env but expects PostgreSQL already running. Shell/secret-store environment variables override .env. For external PostgreSQL set DATABASE_URL and AX_FACE_DB_MODE=external before configuration.
+
+Open the printed browser origin and log in with AX_FACE_USER and AX_FACE_PASSWORD from your private .env or secret store. In Codespaces, the HTTPS origin is derived from CODESPACE_NAME and GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN if AX_FACE_ORIGIN is unset. Open the application in the Ports tab, keep port 8080 Private, and never forward PostgreSQL. If you previously set a loopback AX_FACE_ORIGIN, remove that override for browser-based Codespaces access. For a custom forwarded port, set PORT before startup. Keep generated secrets out of logs and Git. Codespaces storage persists across ordinary restarts but deleting the Codespace can delete the local database volume; back up or use external PostgreSQL for durable hosting.
+
+```sh
+# Optional: explicitly keep the forwarded port private (after it is forwarded).
+gh codespace ports visibility 8080:private -c "$CODESPACE_NAME"
+```
+
+## Configuration
+
 
 | Variable | Required | Purpose |
 |---|---|---|
@@ -26,7 +44,7 @@ npm run build
 npm start
 ```
 
-Open http://127.0.0.1:8080 and authenticate with configured credentials. Database schema is created transactionally at startup; no rows are seeded. Startup fails without PostgreSQL. If AX is down, the UI shows unavailable and unknown counts, never zeros or fake records. `npm run dev` also uses this authenticated server (no separate bypass). /healthz is process liveness; authenticated /readyz checks database access, not AX readiness.
+Open the printed browser origin and authenticate with configured credentials. Database schema is created transactionally at startup; no rows are seeded. Startup fails without PostgreSQL. If AX is down, the UI shows unavailable and unknown counts, never zeros or fake records. `npm run dev` also uses this authenticated server (no separate bypass). /healthz is process liveness; authenticated /readyz checks database access, not AX readiness.
 
 For a network deployment use a trusted TLS reverse proxy, exact HTTPS origin, strong credentials and network restrictions to the backend; never expose plaintext HTTP. Apply least privilege to the service account's Kubernetes and database permissions. This is a single-operator deployment, not enterprise SSO or multi-tenant RBAC.
 
@@ -47,4 +65,4 @@ Back up PostgreSQL regularly (pg_dump or managed backup) and verify restoration.
 
 `npm test` includes real PostgreSQL persistence tests when DATABASE_URL is present. CI uses a disposable PostgreSQL service; test-only records never ship with the application. Browser tests use an absent AX executable to verify unavailable behavior, not fake AX responses. `npm run build` builds Svelte; `npm run test:e2e` uses the configured disposable database, operator and atespace. Do not run these tests against production.
 
-Remaining: verified AX cluster integration, typed gRPC, actual task submission, SSO/RBAC, audit retention and durable backup policy, dependency lockfile, verified private deployment installer and air-gap packaging. CLI table parsing is version-sensitive; malformed responses fail visibly. No actual dependency graph is inferred from resource grouping.
+Remaining: verified AX cluster integration, typed gRPC, actual task submission, SSO/RBAC, audit retention and durable backup policy, dependency lockfile, fully verified private Kubernetes deployment installer and air-gap packaging. CLI table parsing is version-sensitive; malformed responses fail visibly. No actual dependency graph is inferred from resource grouping.
