@@ -1,6 +1,15 @@
 import {test,expect} from '@playwright/test';
-test('real DB and unavailable AX never show fabricated inventory',async({page})=>{
+const origin='http://127.0.0.1:8080';
+const headers={Origin:origin,'X-AX-Face':'local'};
+async function signIn(page){
  await page.goto('/');
+ await page.getByLabel('Username',{exact:true}).fill(process.env.AX_FACE_USER);
+ await page.getByLabel('Password',{exact:true}).fill(process.env.AX_FACE_PASSWORD);
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Mission control',exact:true})).toBeVisible();
+}
+test('real DB and unavailable AX never show fabricated inventory',async({page})=>{
+ await signIn(page);
  await expect(page.getByText('AX inventory unavailable',{exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Your agents. Your control.'})).toBeVisible();
  await expect(page.getByText('AX inventory unavailable.',{exact:true})).toBeVisible();
@@ -11,20 +20,26 @@ test('real DB and unavailable AX never show fabricated inventory',async({page})=
  await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
 });
 test('mobile navigation and persistent audit view',async({page})=>{
- await page.setViewportSize({width:390,height:844});await page.goto('/');
+ await page.setViewportSize({width:390,height:844});await signIn(page);
  await page.getByRole('button',{name:'Toggle navigation'}).click();
  await page.getByRole('button',{name:'Activity',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Activity',exact:true})).toBeVisible();
  await expect(page.getByText('No recorded operations.',{exact:true})).toBeVisible();
 });
 test('API requires auth and scopes; unavailable runtime returns 503',async({request})=>{
- // Node fetch does not inherit Playwright's configured HTTP credentials.
- const endpoint='http://127.0.0.1:8080/api/ax/configuration';
- const unauth=await fetch(endpoint,{redirect:'manual'});
+ const endpoint=origin+'/api/ax/configuration';
+ const unauth=await fetch(endpoint);
  expect(unauth.status).toBe(401);
- expect(unauth.headers.get('www-authenticate')).toContain('Basic');
- const invalid=await fetch(endpoint,{headers:{Authorization:'Basic '+Buffer.from('invalid:invalid').toString('base64')}});
- expect(invalid.status).toBe(401);
+ expect(unauth.headers.get('www-authenticate')).toBeNull();
+ const nav=await request.get('/',{headers:{'Sec-Fetch-Site':'cross-site','Sec-Fetch-Mode':'navigate'}});
+ expect(nav.status()).toBe(200);
+ const invalid=await request.post('/api/auth/login',{headers,data:{username:process.env.AX_FACE_USER,password:'incorrect'}});
+ expect(invalid.status()).toBe(401);
+ const blocked=await request.post('/api/auth/login',{headers:{...headers,Origin:'https://other.example'},data:{username:process.env.AX_FACE_USER,password:process.env.AX_FACE_PASSWORD}});
+ expect(blocked.status()).toBe(403);
+ const login=await request.post('/api/auth/login',{headers,data:{username:process.env.AX_FACE_USER,password:process.env.AX_FACE_PASSWORD}});
+ expect(login.status()).toBe(200);expect(login.headers()['set-cookie']).toContain('HttpOnly');
+ expect((await request.get('/api/ax/configuration',{headers:{'Sec-Fetch-Site':'cross-site'}})).status()).toBe(403);
  const c=await request.get('/api/ax/configuration');expect(c.ok()).toBeTruthy();
  const space=(await c.json()).atespace;
  expect((await request.get('/api/ax/inventory?atespace='+space)).status()).toBe(503);
@@ -36,7 +51,7 @@ test('API requires auth and scopes; unavailable runtime returns 503',async({requ
 });
 
 test('operator-created draft persists after browser reload',async({page})=>{
- await page.goto('/');await page.getByRole('button',{name:'New task'}).click();
+ await signIn(page);await page.getByRole('button',{name:'New task'}).click();
  const name='ci-draft-'+Date.now();
  await page.getByLabel('Task name',{exact:true}).fill(name);
  await page.getByLabel('Goal',{exact:true}).fill('CI persistence verification only');
@@ -48,4 +63,23 @@ test('operator-created draft persists after browser reload',async({page})=>{
  await page.reload();await page.getByRole('button',{name:'New task'}).click();
  await page.getByLabel('Saved task drafts').selectOption(name);
  await expect(page.getByLabel('Goal',{exact:true})).toHaveValue('CI persistence verification only');
+});
+
+test('login page, invalid password, session reload and logout',async({page})=>{
+ await page.goto('/login');
+ await expect(page.getByRole('heading',{name:'Sign in to AX Face'})).toBeVisible();
+ await page.getByLabel('Username',{exact:true}).fill(process.env.AX_FACE_USER);
+ await page.getByLabel('Password',{exact:true}).fill('invalid');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page.getByRole('alert')).toHaveText('Invalid username or password.');
+ await page.getByLabel('Password',{exact:true}).fill(process.env.AX_FACE_PASSWORD);
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Mission control',exact:true})).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole('heading',{name:'Mission control',exact:true})).toBeVisible();
+ const cookies=await page.context().cookies();const session=cookies.find(c=>c.name==='ax_face_session');expect(session.httpOnly).toBe(true);
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Sign in to AX Face'})).toBeVisible();
+ expect((await fetch(origin+'/api/auth/session',{headers:{Cookie:session.name+'='+session.value}})).status).toBe(401);
+ await page.reload();await expect(page.getByRole('heading',{name:'Sign in to AX Face'})).toBeVisible();
 });

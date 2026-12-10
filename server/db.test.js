@@ -19,3 +19,11 @@ test('real PostgreSQL persists settings, drafts, inventory and audit across conn
   assert.deepEqual(await db.drafts('other-user',space),[]);
  }finally{await db.close()}
 });
+
+test('session survives database reconnect, expiry and revocation',{skip:!process.env.DATABASE_URL},async()=>{
+ const hash=randomUUID(),expired=randomUUID();let db=createStore(process.env.DATABASE_URL);
+ try{await db.migrate();await db.createSession(hash,'ci-operator',3600);await db.createSession(expired,'ci-operator',-1);await db.close();db=createStore(process.env.DATABASE_URL);
+ assert.equal((await db.session(hash)).actor,'ci-operator');assert.equal(await db.session(expired),null);
+ await db.revokeSession(hash);assert.equal(await db.session(hash),null);
+ }finally{await db.close()}
+});

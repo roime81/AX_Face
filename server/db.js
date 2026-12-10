@@ -24,6 +24,11 @@ export function createStore(connectionString){
       occurred_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS ax_face_audit_space_id ON ax_face_audit(atespace,id DESC);
+    CREATE TABLE IF NOT EXISTS ax_face_sessions (
+      token_hash text PRIMARY KEY, actor text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ax_face_sessions_expiry ON ax_face_sessions(expires_at);
     CREATE TABLE IF NOT EXISTS ax_face_drafts (
       actor text NOT NULL, atespace text NOT NULL, name text NOT NULL,
       manifest jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(),
@@ -33,6 +38,12 @@ export function createStore(connectionString){
    }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}
   },
   async ready(){await pool.query('SELECT 1')},
+  async createSession(hash,actor,seconds){
+   await pool.query('DELETE FROM ax_face_sessions WHERE expires_at <= now()');
+   await pool.query("INSERT INTO ax_face_sessions(token_hash,actor,expires_at) VALUES($1,$2,now()+$3*interval '1 second')",[hash,actor,seconds]);
+  },
+  async session(hash){return (await pool.query('SELECT actor,expires_at FROM ax_face_sessions WHERE token_hash=$1 AND expires_at>now()',[hash])).rows[0]||null},
+  async revokeSession(hash){await pool.query('DELETE FROM ax_face_sessions WHERE token_hash=$1',[hash])},
   async preference(actor){return (await pool.query('SELECT theme,atespace FROM ax_face_preferences WHERE actor=$1',[actor])).rows[0]||null},
   async savePreference(actor,theme,space){await pool.query('INSERT INTO ax_face_preferences(actor,theme,atespace) VALUES($1,$2,$3) ON CONFLICT(actor) DO UPDATE SET theme=excluded.theme,atespace=excluded.atespace,updated_at=now()',[actor,theme,space])},
   async saveInventory(space,inventory){return (await pool.query('INSERT INTO ax_face_inventory(atespace,inventory) VALUES($1,$2) ON CONFLICT(atespace) DO UPDATE SET inventory=excluded.inventory,observed_at=now() RETURNING observed_at',[space,JSON.stringify(inventory)])).rows[0].observed_at},

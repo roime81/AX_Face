@@ -16,7 +16,7 @@ The installer prompts for your operator name and actual authorized AX atespace(s
 
 For subsequent runs use `bash start.sh`. To configure without installing use `bash configure.sh`. To install/build without starting use `bash install.sh --no-start`. To check connectivity without starting PostgreSQL use `npm run doctor`. Direct `npm start` automatically loads .env but expects PostgreSQL already running. Shell/secret-store environment variables override .env. For external PostgreSQL set DATABASE_URL and AX_FACE_DB_MODE=external before configuration.
 
-Open the printed browser origin and log in with AX_FACE_USER and AX_FACE_PASSWORD from your private .env or secret store. In Codespaces, the HTTPS origin is derived from CODESPACE_NAME and GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN if AX_FACE_ORIGIN is unset. Open the application in the Ports tab, keep port 8080 Private, and never forward PostgreSQL. If you previously set a loopback AX_FACE_ORIGIN, remove that override for browser-based Codespaces access. For a custom forwarded port, set PORT before startup. Keep generated secrets out of logs and Git. Codespaces storage persists across ordinary restarts but deleting the Codespace can delete the local database volume; back up or use external PostgreSQL for durable hosting.
+Open the printed browser origin and use the dedicated AX Face login page with AX_FACE_USER and AX_FACE_PASSWORD from your private .env or secret store. In Codespaces, the HTTPS origin is derived from CODESPACE_NAME and GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN if AX_FACE_ORIGIN is unset. Open the application in the Ports tab, keep port 8080 Private, and never forward PostgreSQL. If you previously set a loopback AX_FACE_ORIGIN, remove that override for browser-based Codespaces access. For a custom forwarded port, set PORT before startup. Keep generated secrets out of logs and Git. Codespaces storage persists across ordinary restarts but deleting the Codespace can delete the local database volume; back up or use external PostgreSQL for durable hosting.
 
 ```sh
 # Optional: explicitly keep the forwarded port private (after it is forwarded).
@@ -48,8 +48,15 @@ Open the printed browser origin and authenticate with configured credentials. Da
 
 For a network deployment use a trusted TLS reverse proxy, exact HTTPS origin, strong credentials and network restrictions to the backend; never expose plaintext HTTP. Apply least privilege to the service account's Kubernetes and database permissions. This is a single-operator deployment, not enterprise SSO or multi-tenant RBAC.
 
+## Authentication
+
+AX Face uses a dedicated Svelte sign-in page instead of HTTP Basic authentication. The public HTML and compiled assets contain no runtime records. All data APIs require an authenticated PostgreSQL-backed session; cross-origin API requests and mutations are rejected. The session cookie is HttpOnly, SameSite=Lax, and Secure with a __Host- prefix when the configured origin is HTTPS. Sessions expire after eight hours, survive server restart, and are revoked at sign-out. Changing the configured operator password invalidates prior cookies. Only hashed session tokens are stored. Failed login attempts are limited per server process; production multi-instance deployments still need proxy rate limiting and enterprise identity management. No default account or self-registration is provided.
+
+In Codespaces, open the exact forwarded HTTPS URL printed at startup in a browser tab (not an embedded iframe). Cross-site top-level navigation to the public login shell is permitted, while cross-site API calls remain blocked. Keep the forwarded port private. Existing operator credentials and PostgreSQL data are preserved.
+
 ## Persistence
 
+- ax_face_sessions: hashed session tokens, actor and expiry.
 - ax_face_preferences: authenticated operator's selected atespace and theme.
 - ax_face_inventory: latest successful real AX inventory observation per atespace, saved with timestamp. Never substituted for live data on failure.
 - ax_face_drafts: operator-created task manifests scoped to operator and atespace. Save and export from task builder, manually review/apply using AX CLI; no automatic submission.
